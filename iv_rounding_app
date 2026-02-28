@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IV Alert Nursing Application - Women Med PHANOMSARAKHAM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f0f7ff;
+        }
+        .bed-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 1.5rem;
+        }
+        .warning-pulse {
+            animation: pulse-red 2s infinite;
+            border: 2px solid #ef4444 !important;
+            background-color: #fef2f2 !important;
+        }
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0); }
+        }
+        input, select {
+            border: 1px solid #bfdbfe;
+            border-radius: 0.75rem;
+            padding: 0.5rem;
+            width: 100%;
+            transition: all 0.2s;
+            font-size: 0.875rem;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #1e40af;
+            box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.1);
+        }
+        .hospital-gradient {
+            background: linear-gradient(135deg, #1e40af 0%, #1e3a8a 100%);
+        }
+        .history-item {
+            border-left: 3px solid #dbeafe;
+            padding-left: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+        .ai-suggestion {
+            background: linear-gradient(to right, #fdf4ff, #fae8ff);
+            border-left: 4px solid #d946ef;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 pb-32">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 text-center bg-white p-8 rounded-[2rem] shadow-sm border border-blue-100 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-2 hospital-gradient"></div>
+            <div class="absolute top-4 right-4 flex flex-col items-end">
+                <span class="text-[10px] bg-blue-50 text-blue-600 px-3 py-1 rounded-full font-bold border border-blue-100 mb-1">WOMEN MED ✨</span>
+                <span id="liveClock" class="text-xs font-bold text-gray-500"></span>
+            </div>
+            
+            <h1 class="text-4xl font-extrabold text-blue-900 mb-1">💉 IV Alert Nursing</h1>
+            <h2 class="text-lg font-semibold text-blue-700 mb-2 tracking-wide uppercase">PHANOMSARAKHAM HOSPITAL</h2>
+            <p id="currentDateDisplay" class="text-sm font-medium text-gray-400 mb-4"></p>
+
+            <div class="mt-4 flex flex-wrap justify-center gap-4 text-sm font-medium">
+                <span class="bg-blue-100 text-blue-700 px-4 py-1.5 rounded-full border border-blue-200">เตียงทั้งหมด: 30</span>
+                <span id="completedCount" class="bg-emerald-100 text-emerald-700 px-4 py-1.5 rounded-full border border-emerald-200 italic">ราวน์แล้ว: 0</span>
+                <span id="alertCountTop" class="bg-red-100 text-red-700 px-4 py-1.5 rounded-full border border-red-200 hidden animate-bounce">วิกฤต (< 1 ชม.): 0</span>
+            </div>
+        </header>
+
+        <!-- Control Panel -->
+        <div class="mb-6 flex flex-wrap gap-4 items-center justify-between bg-white p-5 rounded-2xl shadow-sm border border-blue-50">
+            <div class="flex flex-wrap gap-3 items-center">
+                <input type="text" id="searchBed" placeholder="🔍 ค้นหาเตียง/ชื่อ..." class="max-w-[200px] shadow-sm bg-blue-50/30 border-blue-100">
+                <button onclick="saveAllData()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-xl font-bold shadow-md transition-all active:scale-95 text-sm">
+                    💾 บันทึกข้อมูล
+                </button>
+                <button onclick="exportToExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl font-bold shadow-md transition-all active:scale-95 text-sm">
+                    📊 ส่งออก Excel
+                </button>
+                <button onclick="askGeminiSummary()" id="btnWardAi" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded-xl font-bold shadow-md transition-all active:scale-95 text-sm flex items-center gap-2">
+                    ✨ AI วิเคราะห์วอร์ด
+                </button>
+            </div>
+            <button onclick="clearData()" class="text-gray-400 hover:text-red-600 text-xs font-bold">ล้างข้อมูลทั้งหมด</button>
+        </div>
+
+        <!-- Bed Grid -->
+        <div id="bedGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+            <!-- Cards will be injected here -->
+        </div>
+
+        <!-- AI Panel (Modal-like or Floating) -->
+        <div id="aiResponsePanel" class="hidden mb-12 bg-white p-8 rounded-[2.5rem] shadow-xl border-2 border-purple-200 animate-in slide-in-from-bottom duration-500">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-black text-purple-900 flex items-center gap-2">
+                    ✨ Gemini Nursing Insights
+                </h3>
+                <button onclick="closeAiPanel()" class="text-gray-400 hover:text-red-500 font-bold">ปิด [X]</button>
+            </div>
+            <div id="aiContent" class="text-sm text-gray-700 leading-relaxed space-y-3">
+                <!-- AI text goes here -->
+            </div>
+        </div>
+
+        <!-- Summary Report -->
+        <section id="summarySection" class="bg-white p-8 rounded-[2.5rem] shadow-xl border border-blue-100">
+            <div class="flex items-center gap-3 mb-6 border-b pb-4">
+                <span class="text-3xl">📊</span>
+                <h3 class="text-2xl font-black text-blue-900">สรุปข้อมูลการราวน์น้ำเกลือ</h3>
+            </div>
+            <div id="summaryContent" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="col-span-full text-center py-10 text-gray-400 italic">ยังไม่มีข้อมูลการราวน์</div>
+            </div>
+        </section>
+    </div>
+
+    <div id="toast" class="fixed bottom-8 right-8 bg-gray-900 text-white px-8 py-4 rounded-2xl shadow-2xl hidden z-50 font-bold border-l-4 border-blue-500"></div>
+
+    <script>
+        const apiKey = ""; // API Key will be handled by the environment
+        const TOTAL_BEDS = 30;
+        const ivTypes = ["0.9% NSS", "5% D/N/2", "5% D/N/S", "Acetar", "D5W", "LR", "Other"];
+        const skinStatus = ["ปกติ (Normal)", "บวม (Edema)", "แดง (Erythema)", "ปวด (Pain)", "สารน้ำรั่ว (Infiltration)", "อักเสบ (Phlebitis)"];
+
+        let bedData = JSON.parse(localStorage.getItem('ivRoundingData_v5')) || {};
+        let activeHistory = {};
+
+        async function callGemini(prompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: "คุณคือพยาบาลผู้เชี่ยวชาญ (Nurse Specialist) ให้คำแนะนำทางการพยาบาลที่กระชับ แม่นยำ และอิงตามมาตรฐานวิชาชีพ ตอบเป็นภาษาไทยเท่านั้น" }] }
+            };
+
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await response.json();
+                    return result.candidates?.[0]?.content?.parts?.[0]?.text || "ขออภัย ไม่สามารถประมวลผลได้ในขณะนี้";
+                } catch (e) {
+                    await new Promise(r => setTimeout(r, Math.pow(2, i) * 1000));
+                }
+            }
+            return "เกิดข้อผิดพลาดในการเชื่อมต่อกรุณาลองใหม่";
+        }
+
+        async function askGeminiSummary() {
+            const btn = document.getElementById('btnWardAi');
+            btn.disabled = true;
+            btn.innerHTML = "🌀 กำลังวิเคราะห์...";
+            
+            const wardSummary = Object.values(bedData)
+                .filter(b => b.patientName)
+                .map(b => `เตียง ${b.bedLabel}: IV ${b.ivHistory[0].type}, Rate ${b.ivHistory[0].rate}, ผิวหนัง ${b.skin}`)
+                .join("\n");
+
+            const prompt = `วิเคราะห์ภาพรวมการดูแลสารน้ำในวอร์ดจากข้อมูลนี้:\n${wardSummary}\nช่วยสรุปจุดที่ต้องเฝ้าระวังพิเศษ (เช่น เตียงที่มีปัญหาผิวหนัง หรือ Rate ที่อาจผิดปกติ) และลำดับความสำคัญในการดูแล`;
+            
+            const response = await callGemini(prompt);
+            showAiPanel(response);
+            btn.disabled = false;
+            btn.innerHTML = "✨ AI วิเคราะห์วอร์ด";
+        }
+
+        async function askGeminiSkin(bedId) {
+            const bed = bedData[bedId];
+            if (bed.skin === 'ปกติ (Normal)') return;
+
+            const prompt = `คนไข้เตียง ${bed.bedLabel} มีอาการผิวหนังบริเวณที่ให้ IV คือ: ${bed.skin} โดยกำลังได้รับ ${bed.ivHistory[0].type} ในอัตรา ${bed.ivHistory[0].rate} ml/hr แนะนำขั้นตอนการพยาบาลเร่งด่วน 3 ข้อ`;
+            
+            const response = await callGemini(prompt);
+            showAiPanel(`**วิเคราะห์เตียง ${bed.bedLabel} (${bed.skin})**\n\n${response}`);
+        }
+
+        function showAiPanel(text) {
+            const panel = document.getElementById('aiResponsePanel');
+            const content = document.getElementById('aiContent');
+            content.innerHTML = text.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            panel.classList.remove('hidden');
+            panel.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function closeAiPanel() {
+            document.getElementById('aiResponsePanel').classList.add('hidden');
+        }
+
+        function updateLiveClock() {
+            const now = new Date();
+            document.getElementById('liveClock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
+            document.getElementById('currentDateDisplay').innerText = now.toLocaleDateString('th-TH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        }
+
+        function initApp() {
+            const grid = document.getElementById('bedGrid');
+            grid.innerHTML = '';
+
+            for (let i = 1; i <= TOTAL_BEDS; i++) {
+                const bedId = `bed-${i}`;
+                if (!bedData[bedId]) {
+                    bedData[bedId] = {
+                        bedLabel: `${i}`,
+                        patientName: '',
+                        skin: 'ปกติ (Normal)',
+                        ivHistory: [createEmptyIV()]
+                    };
+                }
+                
+                const currentIV = bedData[bedId].ivHistory[0];
+                const historicalIVs = bedData[bedId].ivHistory.slice(1, 4);
+                const warningStatus = checkTimeWarning(currentIV.endTime);
+                const showHistory = activeHistory[bedId] || false;
+
+                const card = document.createElement('div');
+                card.id = `card-${bedId}`;
+                card.className = `bed-card bg-white p-6 border-2 shadow-sm ${warningStatus === 1 ? 'warning-pulse' : (bedData[bedId].patientName ? 'border-blue-200' : 'border-blue-50')}`;
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-4 pb-2 border-b border-blue-50">
+                        <div>
+                            <span class="text-xl font-black text-blue-900">เตียง ${bedData[bedId].bedLabel}</span>
+                            ${warningStatus === 1 ? '<span class="block text-[10px] text-red-600 font-black animate-pulse uppercase">⚠️ ใกล้หมดภายใน 1 ชม.</span>' : ''}
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="toggleHistory('${bedId}')" class="${showHistory ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'} text-[10px] px-2 py-1 rounded-lg font-bold">📜 ประวัติ</button>
+                            <button onclick="archiveAndAddNewIV('${bedId}')" class="bg-emerald-100 text-emerald-700 text-[10px] px-2 py-1 rounded-lg font-bold hover:bg-emerald-200">+ ต่อ IV</button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        ${showHistory ? `
+                            <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100 animate-in fade-in duration-300">
+                                <h4 class="text-[10px] font-bold text-blue-800 uppercase mb-2">ประวัติ 3 ครั้งล่าสุด</h4>
+                                ${historicalIVs.length > 0 ? historicalIVs.map((h, idx) => `
+                                    <div class="history-item text-[11px] mb-3">
+                                        <div class="font-bold text-blue-900">${h.type || 'ไม่ระบุ'} | ${h.rate} ml/hr</div>
+                                        <div class="text-gray-500">เริ่ม ${h.startTime} - หมด ${h.endTime}</div>
+                                    </div>
+                                `).join('') : '<p class="text-xs text-gray-400 italic text-center">ไม่มีข้อมูล</p>'}
+                                <button onclick="toggleHistory('${bedId}')" class="w-full text-blue-600 text-[10px] font-bold mt-2">กลับ</button>
+                            </div>
+                        ` : `
+                            <div>
+                                <label class="text-[10px] font-bold text-blue-400 uppercase">ชื่อคนไข้</label>
+                                <input type="text" value="${bedData[bedId].patientName}" onchange="updateBedInfo('${bedId}', 'patientName', this.value)" placeholder="ชื่อ-นามสกุล">
+                            </div>
+
+                            <div class="p-3 bg-blue-50/40 rounded-2xl border border-blue-100">
+                                <div class="grid grid-cols-2 gap-2 mb-2">
+                                    <div>
+                                        <label class="text-[9px] font-bold text-gray-400">ชนิด IV</label>
+                                        <select onchange="updateIVInfo('${bedId}', 0, 'type', this.value)">
+                                            <option value="">เลือก</option>
+                                            ${ivTypes.map(t => `<option value="${t}" ${currentIV.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="text-[9px] font-bold text-gray-400">Rate (ml/hr)</label>
+                                        <input type="number" value="${currentIV.rate || ''}" oninput="updateIVInfo('${bedId}', 0, 'rate', this.value)">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <input type="time" value="${currentIV.startTime}" onchange="updateIVInfo('${bedId}', 0, 'startTime', this.value)">
+                                    <input type="time" value="${currentIV.endTime}" readonly class="bg-indigo-50 font-bold">
+                                </div>
+                            </div>
+
+                            <div class="relative">
+                                <label class="text-[10px] font-bold text-blue-400 uppercase">ผิวหนัง</label>
+                                <div class="flex gap-1">
+                                    <select onchange="updateBedInfo('${bedId}', 'skin', this.value)" class="flex-grow ${bedData[bedId].skin !== 'ปกติ (Normal)' ? 'bg-red-50 text-red-600 border-red-200' : ''}">
+                                        ${skinStatus.map(s => `<option value="${s}" ${bedData[bedId].skin === s ? 'selected' : ''}>${s}</option>`).join('')}
+                                    </select>
+                                    ${bedData[bedId].skin !== 'ปกติ (Normal)' ? `<button onclick="askGeminiSkin('${bedId}')" class="bg-purple-100 text-purple-700 px-2 rounded-lg text-xs font-bold">✨ AI</button>` : ''}
+                                </div>
+                            </div>
+                        `}
+                    </div>
+                `;
+                grid.appendChild(card);
+            }
+            updateStatsAndSummary();
+        }
+
+        function createEmptyIV() {
+            return { type: '', rate: '', volume: 1000, startTime: '', endTime: '', timestamp: Date.now() };
+        }
+
+        function toggleHistory(bedId) {
+            activeHistory[bedId] = !activeHistory[bedId];
+            initApp();
+        }
+
+        function archiveAndAddNewIV(bedId) {
+            const current = bedData[bedId].ivHistory[0];
+            if (!current.type && !current.rate) {
+                showToast('กรุณากรอกข้อมูลก่อนต่อชุดใหม่');
+                return;
+            }
+            bedData[bedId].ivHistory.unshift(createEmptyIV());
+            if (bedData[bedId].ivHistory.length > 4) bedData[bedId].ivHistory = bedData[bedId].ivHistory.slice(0, 4);
+            saveAllData(false);
+            initApp();
+            showToast('เริ่ม IV ชุดใหม่แล้ว');
+        }
+
+        function updateBedInfo(bedId, field, value) {
+            bedData[bedId][field] = value;
+            saveAllData(false);
+            if (['patientName', 'skin'].includes(field)) initApp();
+        }
+
+        function updateIVInfo(bedId, index, field, value) {
+            bedData[bedId].ivHistory[index][field] = value;
+            const iv = bedData[bedId].ivHistory[index];
+            if (iv.startTime && iv.rate && iv.rate > 0) {
+                const [h, m] = iv.startTime.split(':').map(Number);
+                const totalHours = (iv.volume || 1000) / iv.rate;
+                const startDate = new Date();
+                startDate.setHours(h, m, 0, 0);
+                const endDate = new Date(startDate.getTime() + totalHours * 60 * 60 * 1000);
+                iv.endTime = `${String(endDate.getHours()).padStart(2,'0')}:${String(endDate.getMinutes()).padStart(2,'0')}`;
+            }
+            saveAllData(false);
+            if (['startTime', 'rate'].includes(field)) initApp();
+        }
+
+        function checkTimeWarning(endTime) {
+            if (!endTime) return 0;
+            const now = new Date();
+            const [h, m] = endTime.split(':').map(Number);
+            const end = new Date();
+            end.setHours(h, m, 0, 0);
+            const diffMin = (end - now) / 60000;
+            if (diffMin <= 0) return 2;
+            if (diffMin <= 60) return 1;
+            return 0;
+        }
+
+        function updateStatsAndSummary() {
+            const list = Object.values(bedData).filter(b => b.patientName);
+            const warns = list.filter(b => checkTimeWarning(b.ivHistory[0].endTime) === 1).length;
+            
+            document.getElementById('completedCount').innerText = `ราวน์แล้ว: ${list.length}`;
+            const alertEl = document.getElementById('alertCountTop');
+            if (warns > 0) {
+                alertEl.innerText = `วิกฤต (< 1 ชม.): ${warns}`;
+                alertEl.classList.remove('hidden');
+            } else {
+                alertEl.classList.add('hidden');
+            }
+
+            const summaryDiv = document.getElementById('summaryContent');
+            if (list.length === 0) {
+                summaryDiv.innerHTML = `<div class="col-span-full text-center py-10 text-gray-400 italic">ยังไม่มีข้อมูลการราวน์</div>`;
+                return;
+            }
+
+            const typeCounts = {};
+            list.forEach(b => {
+                const type = b.ivHistory[0].type || 'ไม่ระบุ';
+                typeCounts[type] = (typeCounts[type] || 0) + 1;
+            });
+
+            summaryDiv.innerHTML = `
+                <div class="p-6 bg-blue-50 rounded-3xl border border-blue-100">
+                    <h4 class="font-bold text-blue-800 mb-3 border-b border-blue-200 pb-2 text-sm uppercase">📦 สารน้ำที่ใช้</h4>
+                    <div class="space-y-2">
+                        ${Object.entries(typeCounts).map(([t, c]) => `<div class="flex justify-between text-xs"><span>${t}</span><span class="font-bold text-blue-700">${c} ถุง</span></div>`).join('')}
+                    </div>
+                </div>
+                <div class="p-6 bg-red-50 rounded-3xl border border-red-100">
+                    <h4 class="font-bold text-red-800 mb-3 border-b border-red-200 pb-2 text-sm uppercase">⚠️ เฝ้าระวังตำแหน่งแทงเข็ม</h4>
+                    <div class="space-y-1 text-[10px]">
+                        ${list.filter(b => b.skin !== 'ปกติ (Normal)').map(b => `<div class="flex justify-between"><strong>${b.bedLabel}</strong><span>${b.skin}</span></div>`).join('') || 'ปกติทุกเตียง'}
+                    </div>
+                </div>
+                <div class="p-6 bg-purple-50 rounded-3xl border border-purple-100">
+                    <h4 class="font-bold text-purple-800 mb-2 text-sm uppercase">💡 AI Insights</h4>
+                    <p class="text-[10px] text-purple-600 mb-2 italic">กดปุ่มวิเคราะห์วอร์ดด้านบนเพื่อดูสรุปเชิงลึก</p>
+                    <button onclick="askGeminiSummary()" class="w-full bg-purple-200 hover:bg-purple-300 text-purple-800 py-1.5 rounded-lg font-bold text-[10px]">เรียกดูข้อเสนอแนะ ✨</button>
+                </div>
+            `;
+        }
+
+        function saveAllData(showMsg = true) {
+            localStorage.setItem('ivRoundingData_v5', JSON.stringify(bedData));
+            if (showMsg) showToast('บันทึกข้อมูลเรียบร้อย ✨');
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 2500);
+        }
+
+        function exportToExcel() {
+            const header = "\uFEFFเตียง,คนไข้,IV ปัจจุบัน,Rate,เริ่ม,หมด,ผิวหนัง\n";
+            let csv = header;
+            Object.values(bedData).forEach(b => {
+                if (b.patientName) {
+                    const iv = b.ivHistory[0];
+                    csv += `"${b.bedLabel}","${b.patientName}","${iv.type}","${iv.rate}","${iv.startTime}","${iv.endTime}","${b.skin}"\n`;
+                }
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `IV_REPORT_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+        }
+
+        function clearData() {
+            if (confirm("ล้างข้อมูลทั้งหมด?")) {
+                localStorage.removeItem('ivRoundingData_v5');
+                location.reload();
+            }
+        }
+
+        document.getElementById('searchBed').addEventListener('input', (e) => {
+            const q = e.target.value.toLowerCase();
+            document.querySelectorAll('.bed-card').forEach(c => {
+                c.style.display = c.innerText.toLowerCase().includes(q) ? 'block' : 'none';
+            });
+        });
+
+        setInterval(updateLiveClock, 1000);
+        setInterval(initApp, 60000);
+        window.onload = () => { initApp(); updateLiveClock(); };
+    </script>
+</body>
+</html>
